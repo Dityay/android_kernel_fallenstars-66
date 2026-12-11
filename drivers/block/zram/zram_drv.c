@@ -1206,6 +1206,135 @@ static ssize_t bd_stat_show(struct device *dev,
 
 	return ret;
 }
+
+static int hs_enable = 1;
+static int hs_core_enable = 1;
+static int hs_loglevel;
+static int hs_zram_wm_ratio = 37;
+
+static ssize_t hybridswap_enable_show(struct device *dev,
+				      struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", hs_enable);
+}
+
+static ssize_t hybridswap_enable_store(struct device *dev,
+				       struct device_attribute *attr,
+				       const char *buf, size_t len)
+{
+	int val;
+
+	if (kstrtoint(skip_spaces(buf), 10, &val) || (val != 0 && val != 1))
+		return -EINVAL;
+	hs_enable = val;
+	return len;
+}
+
+static ssize_t hybridswap_core_enable_show(struct device *dev,
+					   struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", hs_core_enable);
+}
+
+static ssize_t hybridswap_core_enable_store(struct device *dev,
+					    struct device_attribute *attr,
+					    const char *buf, size_t len)
+{
+	int val;
+
+	if (kstrtoint(skip_spaces(buf), 10, &val) || (val != 0 && val != 1))
+		return -EINVAL;
+	hs_core_enable = val;
+	return len;
+}
+
+static ssize_t hybridswap_loglevel_show(struct device *dev,
+					struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", hs_loglevel);
+}
+
+static ssize_t hybridswap_loglevel_store(struct device *dev,
+					 struct device_attribute *attr,
+					 const char *buf, size_t len)
+{
+	int val;
+
+	if (kstrtoint(skip_spaces(buf), 10, &val) || val < 0 || val > 4)
+		return -EINVAL;
+	hs_loglevel = val;
+	return len;
+}
+
+static ssize_t hybridswap_zram_wm_ratio_show(struct device *dev,
+					     struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", hs_zram_wm_ratio);
+}
+
+static ssize_t hybridswap_zram_wm_ratio_store(struct device *dev,
+					      struct device_attribute *attr,
+					      const char *buf, size_t len)
+{
+	int val;
+
+	if (kstrtoint(skip_spaces(buf), 10, &val) || val < 0 || val > 100)
+		return -EINVAL;
+	hs_zram_wm_ratio = val;
+	return len;
+}
+
+static ssize_t hybridswap_vmstat_show(struct device *dev,
+				      struct device_attribute *attr, char *buf)
+{
+	struct zram *zram = dev_to_zram(dev);
+	u64 bd_cnt, bd_rd, bd_wr, compr, orig;
+	ssize_t ret;
+
+	down_read(&zram->init_lock);
+	bd_cnt = (u64)atomic64_read(&zram->stats.bd_count);
+	bd_rd = (u64)atomic64_read(&zram->stats.bd_reads);
+	bd_wr = (u64)atomic64_read(&zram->stats.bd_writes);
+	compr = (u64)atomic64_read(&zram->stats.compr_data_size);
+	orig = (u64)atomic64_read(&zram->stats.pages_stored) << PAGE_SHIFT;
+	up_read(&zram->init_lock);
+
+	ret = sysfs_emit(buf,
+		"reclaim_in_cnt: %llu\n"
+		"reclaim_in_bytes: %llu\n"
+		"batch_out_cnt: %llu\n"
+		"batch_out_bytes: %llu\n"
+		"stored_size: %llu\n"
+		"zram_compr_size: %llu\n"
+		"zram_orig_size: %llu\n"
+		"fault_out_pause: 0\n"
+		"fault_out_pause_cnt: 0\n",
+		bd_wr, bd_wr << PAGE_SHIFT,
+		bd_rd, bd_rd << PAGE_SHIFT,
+		bd_cnt << PAGE_SHIFT,
+		compr, orig);
+	return ret;
+}
+
+static ssize_t hybridswap_report_show(struct device *dev,
+				      struct device_attribute *attr, char *buf)
+{
+	struct zram *zram = dev_to_zram(dev);
+	bool has_bd;
+	u64 bd_cnt, bd_rd, bd_wr;
+
+	down_read(&zram->init_lock);
+	has_bd = zram->backing_dev != NULL;
+	bd_cnt = (u64)atomic64_read(&zram->stats.bd_count);
+	bd_rd = (u64)atomic64_read(&zram->stats.bd_reads);
+	bd_wr = (u64)atomic64_read(&zram->stats.bd_writes);
+	up_read(&zram->init_lock);
+
+	return sysfs_emit(buf,
+		"enable=%d core_enable=%d wm_ratio=%d backing_dev=%d bd_count=%llu bd_reads=%llu bd_writes=%llu\n",
+		hs_enable, hs_core_enable, hs_zram_wm_ratio,
+		has_bd ? 1 : 0, bd_cnt, bd_rd, bd_wr);
+}
 #endif
 
 static ssize_t debug_stat_show(struct device *dev,
@@ -2172,6 +2301,12 @@ static DEVICE_ATTR_RW(backing_dev);
 static DEVICE_ATTR_WO(writeback);
 static DEVICE_ATTR_RW(writeback_limit);
 static DEVICE_ATTR_RW(writeback_limit_enable);
+static DEVICE_ATTR_RW(hybridswap_enable);
+static DEVICE_ATTR_RW(hybridswap_core_enable);
+static DEVICE_ATTR_RW(hybridswap_loglevel);
+static DEVICE_ATTR_RW(hybridswap_zram_wm_ratio);
+static DEVICE_ATTR_RO(hybridswap_vmstat);
+static DEVICE_ATTR_RO(hybridswap_report);
 #endif
 #ifdef CONFIG_ZRAM_MULTI_COMP
 static DEVICE_ATTR_RW(recomp_algorithm);
@@ -2198,6 +2333,12 @@ static struct attribute *zram_disk_attrs[] = {
 	&dev_attr_mm_stat.attr,
 #ifdef CONFIG_ZRAM_WRITEBACK
 	&dev_attr_bd_stat.attr,
+	&dev_attr_hybridswap_enable.attr,
+	&dev_attr_hybridswap_core_enable.attr,
+	&dev_attr_hybridswap_loglevel.attr,
+	&dev_attr_hybridswap_zram_wm_ratio.attr,
+	&dev_attr_hybridswap_vmstat.attr,
+	&dev_attr_hybridswap_report.attr,
 #endif
 	&dev_attr_debug_stat.attr,
 #ifdef CONFIG_ZRAM_MULTI_COMP
