@@ -252,7 +252,7 @@ static const struct proc_ops proc_alloc_wait_fops = {
 static ssize_t cpu_loading_read(struct file *filp, char __user *buff,
 				size_t count, loff_t *off)
 {
-	char buf[32];
+	char buf[64];
 	u64 busy = 0, total = 0, pct = 0;
 	int cpu, len;
 
@@ -280,7 +280,7 @@ static ssize_t cpu_loading_read(struct file *filp, char __user *buff,
 	hi_cpu_inited = true;
 	mutex_unlock(&cpu_loading_mutex);
 
-	len = scnprintf(buf, sizeof(buf), "%llu\n", pct);
+	len = scnprintf(buf, sizeof(buf), "cur_cpuloading: %llu\n", pct);
 	return simple_read_from_buffer(buff, count, off, buf, len);
 }
 
