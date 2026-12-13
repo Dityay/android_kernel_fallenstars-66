@@ -21,7 +21,7 @@
 
 static int nandswap_fn_enable = 1;
 static int nandswap_swap_ctl;
-static int nandswap_dev_life = 1;
+static int nandswap_dev_life = 0;
 static int nandswap_life_protect;
 
 static struct proc_dir_entry *nandswap_dir;
